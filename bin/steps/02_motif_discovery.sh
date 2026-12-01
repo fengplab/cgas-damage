@@ -13,7 +13,7 @@
 # discarded. Sequences come from the genome FASTA at those positions.
 #   work/control_seqs/<sample>.bed / .fa      control windows and sequences
 #   work/xstreme/<sample>_xstreme/            XSTREME output (+ control_info.tsv)
-source "$1"; source "$(dirname "$0")/../bin/lib.sh"
+source "$1"; source "$(dirname "$0")/../lib.sh"
 
 # STREME's own width limits, from `streme --help` (MEME Suite 5.5.9): --minw must be >= 3 and --maxw must be
 # <= 30. MEME has no width cap. One helper decides for both engines, so a width range that STREME cannot
@@ -32,7 +32,7 @@ export ROOT
 
 if [[ "$DISCOVERY" == "pipeline" ]]; then
     log "motif discovery: reusing the pipeline's XSTREME results"
-    python3 "$ROOT/bin/02_parse_xstreme.py" "$SAMPLES" "$OUTDIR"
+    python3 "$ROOT/02_parse_xstreme.py" "$SAMPLES" "$OUTDIR"
     exit 0
 fi
 
@@ -162,7 +162,7 @@ text_discovery() {
     # shellcheck disable=SC2086
     $MEME_PREFIX meme "$q" -dna -text -revcomp -mod zoops -objfun de $neg_arg -minw "$MOTIF_MIN_WIDTH" -maxw "$maxw" \
         -nmotifs "$MEME_NMOTIFS" -searchsize "$MEME_SEARCHSIZE" -bfile "$out/background.txt" -nostatus $MEME_EXTRA_ARGS > "$out/meme.txt" || return 1
-    python3 "$ROOT/bin/assemble_discovery.py" --streme "$out/streme.txt" --meme "$out/meme.txt" --out "$out" || return 1
+    python3 "$ROOT/assemble_discovery.py" --streme "$out/streme.txt" --meme "$out/meme.txt" --out "$out" || return 1
     if grep -q "^MOTIF" "$out/combined.meme"; then
         # shellcheck disable=SC2086
         $MEME_PREFIX sea --text --p "$q" $n_arg --m "$out/combined.meme" --bfile "$out/background.txt" \
@@ -171,7 +171,7 @@ text_discovery() {
     else
         printf "RANK\tDB\tID\tALT_ID\tCONSENSUS\tTP\tTP%%\tFP\tFP%%\tENR_RATIO\tSCORE_THR\tPVALUE\tLOG_PVALUE\tEVALUE\tLOG_EVALUE\tQVALUE\tLOG_QVALUE\n" > "$out/sea_all.tsv"
     fi
-    python3 "$ROOT/bin/assemble_discovery.py" --streme "$out/streme.txt" --meme "$out/meme.txt" --sea "$out/sea_all.tsv" --out "$out" || return 1
+    python3 "$ROOT/assemble_discovery.py" --streme "$out/streme.txt" --meme "$out/meme.txt" --sea "$out/sea_all.tsv" --out "$out" || return 1
 }
 
 discover_sample() {
@@ -246,4 +246,4 @@ export -f control_sequences discover_sample text_discovery streme_maxw
 export STREME_MAX_WIDTH
 genome_file >/dev/null
 cut -f1 <(sample_col peaks_file) | xargs -P "$THREADS" -I{} bash -c 'discover_sample "$@"' _ {}
-python3 "$ROOT/bin/02_parse_xstreme.py" "$SAMPLES" "$OUTDIR" "$WORK/xstreme"
+python3 "$ROOT/02_parse_xstreme.py" "$SAMPLES" "$OUTDIR" "$WORK/xstreme"

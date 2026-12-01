@@ -9,8 +9,8 @@
 #   work/peaks/<sample>.bed5                     chrom start end sample|peak summit
 #   work/peaks/peak_stats.tsv                    sample, n_peaks, median_width, bp_covered
 #   work/peaks/<sample>.info.tsv                 per peak: width, signal value (MACS fold enrichment), -log10 p, -log10 q
-source "$1"; source "$(dirname "$0")/../bin/lib.sh"
-BIN="$(cd "$(dirname "$0")/../bin" && pwd)"
+source "$1"; source "$(dirname "$0")/../lib.sh"
+BIN="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$WORK/annot" "$WORK/peaks"
 printf "input\trecords\trenamed\tunrecognised\texamples\n" > "$WORK/annot/rename_log.tsv"
 G=$(genome_file)

@@ -626,10 +626,6 @@ def main():
             fh.write(f"export {k}={shlex.quote(str(v))}\n")
 
     n_ok = sum(1 for r in resolved if r["peaks_file"])
-    if env["BINS_SIZE_FIXED"] == "1" and env["MODELS_ENABLED"] == "1":
-        print(f"[setup] bins.size = {env['BINS_SIZE']} bp is set: bin tuning is treated as decided; step 18 submits "
-              f"the Level 1 array job and waits for it (level1_mode: slurm), then the run continues to steps 19-22",
-              file=sys.stderr)
     print(f"[setup] {len(resolved)} samples in manifest, {n_ok} with peaks; outputs in {outdir}")
 
 

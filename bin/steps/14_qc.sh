@@ -6,7 +6,7 @@
 #   work/qc/censat_mappability_hist.tsv, peak_mappability.tsv.gz, mappability_k<k>.bedgraph.gz
 # The insert-size, array-position and peak-shape QC that used to follow fed only the virus report and were
 # removed with it.
-source "$1"; source "$(dirname "$0")/../bin/lib.sh"
+source "$1"; source "$(dirname "$0")/../lib.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [[ "$QC_ENABLED" == "1" ]] || { log "qc.enabled is false; skipping"; exit 0; }
 Q="$WORK/qc"; mkdir -p "$Q"
@@ -50,7 +50,7 @@ if [[ ! -s "$Q/censat_mappability_hist.tsv" || ! -s "$Q/peak_mappability.tsv.gz"
         fi
     fi
     log "per-base mappability from $BG"
-    python3 "$ROOT/bin/qc_mappability.py" --bedgraph "$BG" --alias "$WORK/annot/chrom_alias.tsv" --sizes "$G" \
+    python3 "$ROOT/qc_mappability.py" --bedgraph "$BG" --alias "$WORK/annot/chrom_alias.tsv" --sizes "$G" \
         --k "$QC_K" --censat "$CEN" --peaks-dir "$WORK/peaks" --outdir "$Q" $([[ "$QC_WRITE_TRACK" == "1" ]] && echo --track)
 else
     log "mappability: reusing $Q/peak_mappability.tsv.gz"

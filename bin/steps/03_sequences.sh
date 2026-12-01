@@ -3,7 +3,7 @@
 #   work/seqs/<sample>.scan.bed    windows scanned (whole peak, or summit +/- flank)
 #   work/seqs/<sample>.fa          their sequences (header: <sample>|<peak>::chrom:start-end)
 #   work/seqs/<sample>.bg.bed/.fa  one null relocation of the same windows (genomic background)
-source "$1"; source "$(dirname "$0")/../bin/lib.sh"
+source "$1"; source "$(dirname "$0")/../lib.sh"
 mkdir -p "$WORK/seqs"
 
 one_sample() {

@@ -9,7 +9,7 @@
 #   work/known/sea/<s>.sea.tsv                                   SEA of every known motif per sample
 #   work/known/known_motif_index.tsv
 #   work/motifs/reps_vs_repeat_consensus.tsv                     (if repeat_consensus_fasta given)
-source "$1"; source "$(dirname "$0")/../bin/lib.sh"
+source "$1"; source "$(dirname "$0")/../lib.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$WORK/scan" "$WORK/known/sea"
 REPS="$WORK/motifs/family_reps.meme"
@@ -17,7 +17,7 @@ FEAT="$WORK/motifs/family_rep_features.tsv"
 [[ -s "$REPS" ]] || { log "run step 04 first"; exit 1; }
 
 # best p-value FIMO can give each family (perfect match); families above fimo_thresh can never get a site
-python3 "$ROOT/bin/motif_best_p.py" "$REPS" > "$WORK/motifs/family_best_p.tsv"
+python3 "$ROOT/motif_best_p.py" "$REPS" > "$WORK/motifs/family_best_p.tsv"
 n_unscan=$(awk -F'\t' -v t="$FIMO_THRESH" 'NR > 1 && $3 + 0 > t + 0' "$WORK/motifs/family_best_p.tsv" | wc -l)
 if (( n_unscan > 0 )); then
     log "NOTE: $n_unscan of $(($(wc -l < "$WORK/motifs/family_best_p.tsv") - 1)) motif families are too short or degenerate for FIMO to report any site at fimo_thresh = $FIMO_THRESH (best possible p-value is higher); they will have no sites (see work/motifs/family_best_p.tsv)"
@@ -35,7 +35,7 @@ scan_sample() {
             [[ $set == background ]] && { fa="$q.bg.fa"; bed="$q.bg.bed"; }
             # shellcheck disable=SC2086
             $MEME_PREFIX fimo --text --skip-matched-sequence $pgc --verbosity 1 --thresh "$FIMO_THRESH" "$REPS" "$fa" \
-                | python3 "$ROOT/bin/summarize_fimo.py" --sample "$s" --set "$set" --scan-bed "$bed" \
+                | python3 "$ROOT/summarize_fimo.py" --sample "$s" --set "$set" --scan-bed "$bed" \
                     --families "$FEAT" --spacing-max "$SPACING_MAX" --out "$o.$set"
         done
         printf "%s\n" "$SCAN_VERSION" > "$o.scan_version"
@@ -107,7 +107,7 @@ if [[ -n "$KNOWN_DBS" ]]; then
         log "ERROR: SEA results missing for: $(echo $missing_sea | tr ' ' ',')"
         exit 1
     fi
-    python3 "$ROOT/bin/meme_index.py" $KNOWN_DBS > "$WORK/known/known_motif_index.tsv"
+    python3 "$ROOT/meme_index.py" $KNOWN_DBS > "$WORK/known/known_motif_index.tsv"
     # Tomtom vs known databases is slow; reuse earlier results when the databases have not changed
     stamp="$WORK/known/tomtom_dbs.sig"
     tt1="$WORK/known/tomtom_reps_vs_known.tsv"; tt2="$WORK/known/tomtom_discovered_vs_known.tsv"

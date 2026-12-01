@@ -5,7 +5,7 @@
 # Tomtom families whose sites sit on the same positions of the peak sequences are merged (bin/cooccupancy.py).
 #   work/motifs/families.tomtom.tsv        families after stage 1 only (kept when stage 2 runs)
 #   work/motifs/cooccupancy/               stage-2 FIMO scans and family_cooccupancy_pairs.tsv
-source "$1"; source "$(dirname "$0")/../bin/lib.sh"
+source "$1"; source "$(dirname "$0")/../lib.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 M="$WORK/motifs"
 [[ -s "$M/all_discovered.meme" ]] || { log "no de novo motifs; run step 02 first"; exit 1; }
@@ -15,7 +15,7 @@ if [[ ! -s "$M/tomtom_all_vs_all.tsv" || "$M/all_discovered.meme" -nt "$M/tomtom
         "$M/all_discovered.meme" "$M/all_discovered.meme" > "$M/tomtom_all_vs_all.tsv"
 fi
 Rscript "$ROOT/R/04_cluster_families.R" "$CONFIG_YAML"
-python3 "$ROOT/bin/write_family_reps.py" "$WORK"
+python3 "$ROOT/write_family_reps.py" "$WORK"
 
 if [[ -n "${FAMILY_COOCC_MIN:-}" ]]; then
     C="$M/cooccupancy"; mkdir -p "$C"
@@ -34,9 +34,9 @@ if [[ -n "${FAMILY_COOCC_MIN:-}" ]]; then
     done < <(sample_col sample_id)
     [[ ${#fimo_files[@]} -gt 0 ]] || { log "ERROR: no samples to scan for the co-occupancy stage"; exit 1; }
     log "co-occupancy stage: merging Tomtom families with site-co-occupancy similarity >= $FAMILY_COOCC_MIN (containment rule: ${FAMILY_COOCC_CONTAINMENT}, 0 = off; floor ${FAMILY_COOCC_FLOOR})"
-    python3 "$ROOT/bin/cooccupancy.py" merge --families "$M/families.tomtom.tsv" --fimo "${fimo_files[@]}" \
+    python3 "$ROOT/cooccupancy.py" merge --families "$M/families.tomtom.tsv" --fimo "${fimo_files[@]}" \
         --threshold "$FAMILY_COOCC_MIN" --overlap "$FAMILY_COOCC_OVERLAP" \
         --containment "$FAMILY_COOCC_CONTAINMENT" --floor "$FAMILY_COOCC_FLOOR" \
         --pairs-out "$C/family_cooccupancy_pairs.tsv" --out "$M/families.tsv"
-    python3 "$ROOT/bin/write_family_reps.py" "$WORK"
+    python3 "$ROOT/write_family_reps.py" "$WORK"
 fi
