@@ -74,7 +74,7 @@ tests/out/
 /work_*/
 # local test and stub-run outputs
 /stub_publish/
-tests/tmp/
+tests/tmp*/
 .pytest_cache/
 # R session leftovers
 .Rhistory
