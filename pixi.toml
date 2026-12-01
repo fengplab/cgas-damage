@@ -1,0 +1,98 @@
+# Software for the cGAS DNA-damage workflow, provisioned with pixi (https://pixi.prefix.dev).
+#
+# Environments
+#   pipeline  Python + R + the command-line tools those scripts call, for every step except the motif steps.
+#             Baked into .singularity/recipes/cgas-damage-r.def.
+#   motifs    the same plus MEME Suite, for the optional motif steps. Baked into cgas-damage-motifs.def.
+#             Nextflow tasks never activate these environments directly; they run inside the images.
+#   setup     the one-off setup steps in setup/ (fetch, liftover map, blacklists, sample sheet), run on the
+#             cluster with `pixi run -e setup <task>`.
+#   test      pipeline + Nextflow + the extra tools the synthetic tests need (cloud session / laptop checks).
+#
+# Versions are pinned exactly (==): they are the newest each channel offered when the lock was made
+# (2026-12-01), resolved together without conflict. Change a pin, then `pixi lock`, then rebuild the image.
+[workspace]
+channels = ['conda-forge', 'bioconda']
+name = "cgas-damage"
+platforms = ['linux-64']
+version = "0.1.0"
+
+# ---------------------------------------------------------------- pipeline (custom images)
+[feature.pipeline.dependencies]
+# python and r-base are pinned per environment (see below)
+numpy = "==2.5.5"
+pandas = "==3.1.2"
+pyyaml = "==6.0.3"
+"r-data.table" = "==1.18.6.1"
+r-ggplot2 = "==4.0.4"
+r-yaml = "==2.3.12"
+r-pheatmap = "==1.0.13"
+r-upsetr = "==1.4.1"
+r-fixest = "==0.14.2"
+r-metafor = "==5.0_1"
+r-ashr = "==2.2_63"
+bedtools = "==2.31.1"
+samtools = "==1.25"
+ucsc-bigwigaverageoverbed = "==502"
+ucsc-bigbedtobed = "==502"
+
+# Exact python / r-base pins differ per image, so they live in per-environment features.
+# MEME 5.5.9 (the newest) pins older icu/libdeflate/libsqlite than r-base 4.5.3 and python 3.15.2 need, so the
+# motif steps get their own image (cgas-damage-motifs: python 3.15.0, R 4.5.2) and every other step keeps the
+# newest usable versions (cgas-damage-r: python 3.15.2, R 4.5.3). r-base 4.6.x is newer still, but no build of
+# the R packages above exists for it yet (all are r45 builds). The test environment also needs pybigwig, whose
+# newest build stops at python 3.14.
+[feature.r-image-pins.dependencies]
+python = "==3.15.2"
+r-base = "==4.5.3"
+
+[feature.meme.dependencies]
+meme = "==5.5.9"
+
+[feature.motif-image-pins.dependencies]
+python = "==3.15.0"
+r-base = "==4.5.2"
+
+# ---------------------------------------------------------------- setup (one-off steps)
+[feature.setup.dependencies]
+python = "==3.14.8"          # newest python with a pybigwig build
+pyyaml = "==6.0.3"
+openpyxl = "==3.1.5"
+pybigwig = "==0.3.30"
+curl = "==8.23.0"
+bedtools = "==2.31.1"
+ucsc-liftover = "==502"
+r-base = "==4.5.3"
+bioconductor-annotationhub = "==4.0.0"
+bioconductor-rtracklayer = "==1.70.1"   # 1.72.0 is Bioconductor 3.23; AnnotationHub 4.0.0 (newest) needs 3.22
+
+[feature.setup.tasks]
+fetch-external = { cmd = "bash setup/fetch_external.sh", description = "Download the GSE82213 bigWigs, chains and chrom.sizes (dry run unless --go)" }
+liftover-map = { cmd = "bash setup/liftover_confident.sh", description = "Confident per-tile liftover map, source assembly -> T2T" }
+blacklist-reach = { cmd = "bash setup/make_blacklist_reach.sh", description = "Blacklist 1: T2T the source assembly cannot reach (reciprocal-best chain)" }
+blacklist-t2t = { cmd = "bash setup/make_blacklist_t2t_problem.sh", description = "Blacklist 2: T2T-problematic regions" }
+export-exclusions = { cmd = "bash setup/run_logged.sh export_t2t_exclusions Rscript setup/export_t2t_exclusions.R", description = "Export the excluderanges T2T sets as BED (needs network)" }
+samplesheet = { cmd = "bash setup/make_samplesheet.sh", description = "Build the pipeline sample sheet (explicit BAM and peak paths)" }
+
+# ---------------------------------------------------------------- test
+[feature.test.dependencies]
+python = "==3.14.8"
+r-base = "==4.5.2"
+nextflow = "==25.10.2"
+pytest = "==9.2.0"
+pybigwig = "==0.3.30"
+openpyxl = "==3.1.5"
+ucsc-liftover = "==502"
+ucsc-bedgraphtobigwig = "==502"
+shellcheck = "==0.11.0"
+
+[feature.test.tasks]
+test = { cmd = "pytest -q tests/", description = "Unit and script tests" }
+test-pipeline = { cmd = "bash tests/run_pipeline_test.sh", description = "End-to-end pipeline run on the synthetic fixture (local executor, no containers)" }
+lint = { cmd = "nextflow lint main.nf modules nextflow.config", description = "Nextflow lint" }
+
+[environments]
+pipeline = { features = ["pipeline", "r-image-pins"], no-default-feature = true }
+motifs = { features = ["pipeline", "meme", "motif-image-pins"], no-default-feature = true }
+setup = { features = ["setup"], no-default-feature = true }
+test = { features = ["pipeline", "meme", "test"], no-default-feature = true }
