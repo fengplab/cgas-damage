@@ -1,0 +1,88 @@
+# Singularity recipe: cgas-damage-motifs, the pixi environment "motifs" of this repository's pixi.lock.
+# Contents: MEME Suite 5.5.9, Python 3.15.0, R 4.5.2 and the same packages and tools as cgas-damage-r.
+# MEME 5.5.9 (the newest) pins older system libraries than the newest R and Python need, so the motif steps have
+# their own image rather than holding every other step back (see pixi.toml).
+# Used by the optional motif steps (params.run_motifs): MOTIF_DISCOVERY, MOTIF_SCAN.
+# The bin/ scripts are not copied in: Nextflow puts the repository's bin/ on PATH at run time.
+#
+# Documentation and rebuild only. The image is built on a separate platform and published to a container
+# repository; the pipeline references the published image (docs/containers.tsv), never a local .sif.
+#
+# No local files are needed: pixi.toml and pixi.lock are downloaded from the public GitHub repository at a pinned
+# commit and checked against SHA-256 checksums, so the image always matches that exact lock file. Build from any
+# directory:
+#   singularity build cgas-damage-motifs.sif cgas-damage-motifs.def
+#
+# When pixi.toml or pixi.lock change, update PTM_PIXI_COMMIT and both checksums below
+# (git log -1 --format=%H -- pixi.toml pixi.lock; sha256sum pixi.toml pixi.lock). The variable names are the ones
+# scripts/build_containers.sh (copied unchanged from fengplab/PTM) checks; they are not specific to that project.
+# The commit must be pushed to GitHub before the image can be built.
+#
+# Single stage on purpose: the build platform builds unprivileged (proot), where copying files between stages
+# (%files from <stage>) fails on chown. The environment is installed directly in the pixi base image instead.
+
+Bootstrap: docker
+# UNVERIFIED: tag not checked against ghcr.io from the build session; it is the pixi version (0.85.0) that produced
+# pixi.lock, and the one fengplab/PTM builds from.
+From: ghcr.io/prefix-dev/pixi:0.85.0
+
+%post -c /bin/bash
+    # bash, not the default /bin/sh (dash on Ubuntu), so pipefail is available.
+    set -euo pipefail
+
+    # Commit that last changed pixi.toml / pixi.lock, and their checksums.
+    PTM_PIXI_COMMIT=33540cd23e3558e7e7ea7b9cbb5a237304ad9a5e
+    PTM_PIXI_TOML_SHA256=53d909ea83f4da4a267b11e44d8fe195635ce216881d32116b9132dbed34a200
+    PTM_PIXI_LOCK_SHA256=2f3f5efa73a6a9dd9a596217fabc63f5987f947626d7a2ae1f9384fecdd5ac74
+    PTM_RAW_BASE="https://raw.githubusercontent.com/fengplab/cgas-damage/${PTM_PIXI_COMMIT}"
+
+    # curl for the download; procps because Nextflow reads task metrics with ps inside the container.
+    # Unprivileged builds print "chown to _apt ... failed" warnings here; they are harmless.
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends curl ca-certificates procps
+    rm -rf /var/lib/apt/lists/*
+
+    mkdir -p /opt/cgas-damage
+    cd /opt/cgas-damage
+    curl -fsSL -o pixi.toml "${PTM_RAW_BASE}/pixi.toml"
+    curl -fsSL -o pixi.lock "${PTM_RAW_BASE}/pixi.lock"
+    # Fail the build if either file differs from the pinned commit's content.
+    printf '%s  %s\n' "${PTM_PIXI_TOML_SHA256}" pixi.toml "${PTM_PIXI_LOCK_SHA256}" pixi.lock \
+        | sha256sum -c -
+
+    # --locked: abort if pixi.lock does not match pixi.toml, so the image is exactly the committed lock file.
+    pixi install --locked -e motifs
+
+    # Remove pixi's package download cache; the installed environment does not need it.
+    pixi clean cache --yes
+
+%environment
+    export PATH=/opt/cgas-damage/.pixi/envs/motifs/bin:$PATH
+    export CONDA_PREFIX=/opt/cgas-damage/.pixi/envs/motifs
+
+%test
+    set -eu
+    meme -version
+    python3 --version
+    python3 -c "import numpy, pandas, yaml"
+    Rscript --version
+    Rscript -e 'for (p in c("data.table", "ggplot2", "yaml")) suppressPackageStartupMessages(library(p, character.only = TRUE))'
+    bedtools --version
+    samtools --version | head -n 1
+
+%labels
+    org.opencontainers.image.title cgas-damage-motifs
+    org.opencontainers.image.source https://github.com/fengplab/cgas-damage
+    org.opencontainers.image.revision 33540cd23e3558e7e7ea7b9cbb5a237304ad9a5e
+    meme.version 5.5.9
+    python.version 3.15.0
+    r.version 4.5.2
+    pixi.version 0.85.0
+    pixi.environment motifs
+
+%help
+    cgas-damage-motifs: MEME Suite 5.5.9, Python 3.15.0 and R 4.5.2 with the cgas-damage-r packages and tools,
+    from the cgas-damage repository's pixi.lock (environment "motifs", commit
+    33540cd23e3558e7e7ea7b9cbb5a237304ad9a5e), installed under /opt/cgas-damage/.pixi/envs/motifs.
+    The lock file the image was built from is at /opt/cgas-damage/pixi.lock.
