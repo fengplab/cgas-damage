@@ -55,7 +55,7 @@ the files Nextflow staged, so the analysis code is the code that produced the ea
 | `--samplesheet` | one row per IP: `sample_id`, covariates, `bam_file`, `control_bam`, `peaks_file` (explicit paths; each BAM needs `<bam>.bai`) | `setup/make_samplesheet.sh` |
 | `--bigwig_dir`, `--tracks` | the GSE82213 bigWigs and the track list (default `conf/tracks_damage.tsv`) | `setup/fetch_external.sh` |
 | `--lift_confident_src`, `--lift_confident_t2t` | the confident per-tile hg19 → T2T map | `setup/liftover_confident.sh` |
-| `--external_blacklists` | comma-separated T2T BEDs; a confident tile touching any of them is dropped, so its bins become NA | `setup/make_blacklist_*.sh` |
+| `--external_blacklists` | comma-separated T2T BEDs; a confident tile touching any blacklisted base is dropped, so bins left with no tile become NA (decision of 2026-12-09) | `setup/make_blacklist_*.sh` |
 | `--publish_dir`, `--run_name` | NFS output directory; outputs go to `<publish_dir>/<run_name>/` | you |
 | `--bin_size` | optional; default `bins.size`, else `chosen_size` from `bins.tuning_record` (the virus run's record, so both runs share one bin size) | |
 | `--run_motifs`, `--skip_external`, `--skip_peaks`, `--peaks_signal`, `--comparisons` | switches | |
@@ -133,9 +133,6 @@ is much smaller on `dmg_cisplatin_vitro` and `undamaged`, and is not matched on 
 
 ## Before the first run
 
-- **`bins.unique_mapq` is 255.** The `uniq` read version keeps reads with MAPQ ≥ that value. bowtie2 writes MAPQ
-  0–42, so on bowtie2 BAMs 255 should keep nothing, yet the earlier step 05 tables have `uniq` results. Check one BAM:
-  `samtools view <bam> | cut -f5 | sort -n | uniq -c | tail`. The value is a scientific choice and was not changed.
 - **Pipeline `bin/` inside Singularity.** Processes call `bin/` scripts and `bin/steps/`, `bin/R/` through the `bin`
   directory Nextflow puts on `PATH`. Confirm on the first run that tasks find them (a failure says
   `task_config.py: command not found`).

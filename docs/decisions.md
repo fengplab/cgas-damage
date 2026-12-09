@@ -11,5 +11,5 @@ Decisions about this workflow, who made them, and when. Scientific choices are t
 | 2026-12-01 | Trusted published containers (biocontainers) for single tools; one custom image for Python/R steps unless the newest versions conflict. MEME 5.5.9 conflicts with the newest R/Python, so the motif steps have a second image | owner |
 | 2026-12-01 | The 1 GB login-node download guideline does not apply to the bigWig download | owner |
 | 2026-12-01 | `conf/config_damage.yaml` (the config used on the cluster) is the default configuration | owner |
-| 2026-12-01 | **To confirm:** external blacklists act on the external comparison by dropping every confident tile that touches a blacklisted base (bins left with no tile become NA). Alternatives: drop bins by overlap fraction, or put the blacklist in `exclude_bed` (deletes the satellite compartment from every result) | proposed, not yet confirmed |
-| 2026-12-01 | **To confirm:** `bins.unique_mapq: 255` with bowtie2 BAMs (MAPQ 0–42); see README "Before the first run" | open |
+| 2026-12-09 | External blacklists act on the external comparison only, by dropping every confident tile that touches a blacklisted base (bins left with no tile become NA). Not chosen: dropping bins by overlap fraction, or putting the blacklist in `exclude_bed` (deletes the satellite compartment from every result) | owner (proposed default accepted) |
+| 2026-12-09 | Keep `bins.unique_mapq: 255` for the `uniq` read version. Noted for the record: bowtie2 writes MAPQ 0–42, so on bowtie2 BAMs this keeps only reads with MAPQ ≥ 255 | owner |

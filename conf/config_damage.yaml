@@ -141,10 +141,8 @@ bins:
   # [changed] to an absolute path to the SAME record your virus run used. Both analyses must share one
   # bin size or their effects are not comparable; a relative path would resolve against the bundle dir.
   tuning_record: /home/bradlem9/isilon/cGAS/chipseq_crossrun/crossrun_out_human_narrow_allo/bin_tuning/bin_size.tsv   # [CHECK] absolute path
-  unique_mapq: 255              # [same] [CHECK] the 'uniq' read version keeps reads with MAPQ >= this. bowtie2 writes
-                                # MAPQ 0-42 (42 = best unique), so with bowtie2 BAMs 255 should keep no read at all;
-                                # the step 05 tables nevertheless have uniq results. Check one BAM's MAPQ values
-                                # before trusting uniq (see README, "Before the first run").
+  unique_mapq: 255              # [same] the 'uniq' read version keeps reads with MAPQ >= this. Kept at 255 by decision
+                                # (2026-12-09, docs/decisions.md); bowtie2 itself writes MAPQ 0-42.
   insert_max: 2000              # [same]
   mappability_bedgraph: null    # [same]
   drift_check: true             # [same] not run by the pipeline (bin-size tuning lives in the virus analysis)
