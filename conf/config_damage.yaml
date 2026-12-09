@@ -1,0 +1,209 @@
+# ---------------------------------------------------------------------------------------------
+# chipseq_crossrun configuration -- cGAS binding under chemotherapy (DNA-damage arm)
+#
+# Filled in from config_human_narrow_allo.yaml (the narrow_allo human run). Every line is marked:
+#   [same]    carried over from that config unchanged -- the bin table must be built the same way in
+#             both analyses for the two sets of effects to be comparable
+#   [changed] deliberately different here, with the reason
+#   [CHECK]   a path or value I could not verify; confirm it before the first run
+#
+# Used by the Nextflow pipeline as --config (params.config). The pipeline stages every file named here into its
+# tasks and overrides outdir per task, so outdir below is used only by the setup steps. Paths are as the cluster
+# sees them.
+# ---------------------------------------------------------------------------------------------
+
+manifest: /home/bradlem9/bradlem9/dna_repair/manifest_damage.tsv   # [CHECK] read only by setup/make_samplesheet.sh; the pipeline reads --samplesheet
+outdir: /home/bradlem9/bradlem9/dna_repair/crossrun_out_damage     # [CHECK] not used by the pipeline (each task sets its own)
+threads: 8                                                # [same]
+
+default_aligner: bowtie2        # [same] and the damage sample sheet also records bowtie2 v2.5.2
+default_peak_type: narrow_peak  # [same] and the damage sample sheet also records narrow_peak
+
+# ---- Genome ----------------------------------------------------------------------------------
+# [CHECK] Your virus run aligned to GCA_009914755.4 (GenBank). The damage sample sheet records
+# GCF_009914755.1 (RefSeq). Both ARE T2T-CHM13v2.0 -- same sequence, different contig names
+# (CP068277.2 vs NC_060925.1) -- and hs1.chromAlias.txt carries both, which is why crossrun can
+# normalise either to chr1..chrY. Pointing genome_fasta at the GCA file you already have keeps motif
+# scanning byte-identical between the two analyses, which is what makes their effects comparable.
+# If you would rather scan against the exact FASTA these BAMs were aligned to, give that path instead
+# and tell me -- it changes nothing biologically but it does change whether the two runs are identical.
+genome_build: T2T-CHM13v2.0                                                                            # [same]
+genome_fasta: /home/bradlem9/isilon/cGAS/motif_analysis/data/ref/Human-T2T/GCA_009914755.4_T2T-CHM13v2.0_genomic.fna   # [same]
+# [CHECK] Your virus value was a *.with_virus_panel.fa.sizes from a narrow_allo pipeline run, which
+# carries the three viral contigs. This analysis has no virus, so take the .sizes from the genome/
+# directory of the nf-core run that produced THESE BAMs.
+chrom_sizes: /home/bradlem9/isilon/cGAS/dna_damage_repair/results/HCT116FlagcGAS_Mock_NAh_IP-M2/genome/GCA_009914755.4_T2T-CHM13v2.0_genomic.fna.sizes
+chrom_alias: [/home/bradlem9/isilon/cGAS/motif_analysis/data/ref/Human-T2T/hs1.chromAlias.txt]         # [same]
+
+# [changed] no virus in this analysis: no viral panel, no viral contigs to count or exclude
+contigs:
+  viral_fasta: null
+  viral: {}
+  host_exclude: [chrM]          # [same]
+  viral_mapq: 0                 # [same] (unused here -- no viral contigs)
+
+include_bed: null               # [same]
+# [same] The rDNA model, as in the virus run, so both runs share one bin set. Do NOT add the external-data
+# blacklists here: that would delete the satellite compartment from every result. They are pipeline inputs
+# instead (params.external_blacklists) and act only on the external-track comparison.
+exclude_bed: /home/bradlem9/isilon/cGAS/motif_analysis/data/ref/Human-T2T/rdnaModel.bed
+
+# ---- Feature annotations -----------------------------------------------------------------------
+repeatmasker: /home/bradlem9/isilon/cGAS/motif_analysis/data/ref/Human-T2T/chm13v2.0_rmsk.bb   # [same]
+censat: /home/bradlem9/isilon/cGAS/motif_analysis/data/ref/Human-T2T/censat.bb                 # [same]
+genes_bed: null                                                                                # [same]
+
+# ---- Motif databases -----------------------------------------------------------------------------
+known_motif_dbs:                                                                                # [same]
+  - /home/bradlem9/isilon/cGAS/motif_analysis/data/ref/motifs/JASPAR2026.meme
+  - /home/bradlem9/isilon/cGAS/motif_analysis/data/ref/motifs/H12CORE_meme_format.meme
+tf_class_table: /home/bradlem9/isilon/cGAS/motif_analysis/data/ref/motifs/tf_classes.tsv        # [same]
+repeat_consensus_fasta: /home/bradlem9/isilon/cGAS/motif_analysis/data/ref/motifs/Dfam_human_curated.fa  # [same]
+
+# ---- Metadata model ------------------------------------------------------------------------------
+# [changed] throughout: this design has no virus and no hours post-infection. The covariates are the
+# cell line and the drug, and time is hours of treatment.
+# Read tables/design_estimability.tsv after step 17 before trusting any of it: HCT116 appears only as
+# Mock and U937 only as doxorubicin 36 h, so cell_type and drug are partly confounded, and no cell line
+# has an untreated IP.
+batch_var: run_id               # [same]
+series_var: series_id           # [same] one time course = cell line x drug
+time_var: hours                 # [changed] from hpi
+categorical_covariates: [cell_type, drug]       # [changed] from [cell_type, virus, cgas_construct]
+numeric_covariates: [hours]                     # [changed] from [hpi]
+condition_vars: [cell_type, drug]               # [changed]
+upset_group_var: drug                           # [changed] from virus
+covariate_labels: {drug: "Drug", hours: "Hours of treatment", cell_type: "Cell line"}   # [changed]
+# cgas_construct is Flag-cGAS in all 18 IPs and dose is a function of drug, so neither can be a model
+# term; both stay as manifest columns for the record.
+
+# ---- Motif analysis ------------------------------------------------------------------------------
+meme_prefix: ""                 # [same]
+motifs:
+  discovery: control_bam        # [same]
+  discovery_engine: text        # [same]
+  control_ratio: 1              # [same]
+  xstreme_maxw: 65              # [same]
+  min_width: 20                 # [same]
+  meme_nmotifs: 5               # [same]
+  streme_extra_args: ""         # [same]
+  meme_extra_args: "-mod anr -evt 0.05"           # [same]
+  xstreme_extra_args: ""        # [same]
+  seq_mode: summit                # [same]
+  summit_flank: 100             # [same]
+  fimo_thresh: 1.0e-4           # [same]
+  family_evalue: 0.2            # [same]
+  family_cut_height: 0.3        # [same]
+  known_evalue: 0.05            # [same]
+  sea_qvalue: 0.05              # [same]
+  sea_control: shuffled         # [same]
+  detect_against: genomic       # [same]
+  detect_qvalue: 0.05           # [same]
+  detect_min_enrichment: 1.5    # [same]
+  q5_min_denovo_samples: 2      # [same]
+  q5_max_motif_features: 50     # [same]
+  spacing_max: 400              # [same]
+  repeat_min_sites_per_peak: 3  # [same]
+  repeat_min_periodic_frac: 0.3 # [same]
+  repeat_min_pct_sites_in_repeats: 50   # [same]
+
+# ---- Repeat / satellite enrichment --------------------------------------------------------------
+repeats:
+  null_model: gc_matched        # [same]
+  gc_candidates: 10             # [same]
+  n_shuffles: 1000              # [same]
+  same_chrom: true              # [same]
+  overlap_rule: midpoint        # [same]
+  overlap_fraction: 0.5         # [same]
+  pseudocount: 1                # [same]
+  min_observed: 5               # [same]
+  reads_in_repeats: false       # [changed] from true -- step 7 is slow and 02 does not run it; the
+                                # damage comparison takes over at the bin table. Set it back to true if
+                                # you later run steps 6-13 for a report on this data.
+
+# ---- Quality control -----------------------------------------------------------------------------
+qc:
+  enabled: true                 # [same]
+  mappability_k: 150            # [same]
+  mappability_bedgraph: null    # [same]
+  genmap_index: null            # [same]
+  write_mappability_track: true # [same] -- step 16 needs this track and the models stratify on it
+  peak_score: score             # [same]
+  insert_max: 1000              # [same]
+  insert_genome_fraction: 0.01  # [same]
+  shape_min_reads: 10           # [same]
+  edge_null_draws: 20           # [same]
+  edge_min_peaks: 10            # [same]
+
+# ---- Binding models ------------------------------------------------------------------------------
+bins:
+  size: null                    # [same]
+  # [changed] to an absolute path to the SAME record your virus run used. Both analyses must share one
+  # bin size or their effects are not comparable; a relative path would resolve against the bundle dir.
+  tuning_record: /home/bradlem9/isilon/cGAS/chipseq_crossrun/crossrun_out_human_narrow_allo/bin_tuning/bin_size.tsv   # [CHECK] absolute path
+  unique_mapq: 255              # [same] the 'uniq' read version keeps reads with MAPQ >= this. Kept at 255 by decision
+                                # (2026-12-09, docs/decisions.md); bowtie2 itself writes MAPQ 0-42.
+  insert_max: 2000              # [same]
+  mappability_bedgraph: null    # [same]
+  drift_check: true             # [same] not run by the pipeline (bin-size tuning lives in the virus analysis)
+binding_models:
+  enabled: true                 # [same]
+  time_bins: [18, 24, 36]       # [changed] from [2, 6, 12] -- this design samples at 18, 24, 36 and 48 h
+  terms: auto                   # [same]
+  arms: [all, uniq]             # [same]
+  families: detected            # [same]
+  max_families: 50              # [same]
+  count_transform: log2p1       # [same]
+  gc_bins: 10                   # [same]
+  mappability_breaks: [0.25, 0.5, 0.9]   # [same]
+  min_bins_per_class: 1000      # [same]
+  max_n_frac: 0.1               # [same]
+  input_min_quantile: 0.01      # [same]
+  nonarray_block: 1000000       # [same]
+  min_clusters: 10              # [same]
+  level1_mode: slurm            # [same]
+  level1_threads: 8             # [same]
+  validation_folds: 5           # [same]
+  validation_arms: [all]        # [same]
+  similarity_arm: all           # [same]
+  similarity_max_bins: 2000000  # [same]
+  permutations: 999             # [same]
+  seed: 7                       # [same]
+
+# ---- Bin-size tuning (not part of run_all.sh; here for the record) --------------------------------
+# Do NOT run tuning for this analysis: reuse the virus run's record above, or the two bin sizes diverge.
+tuning:
+  outdir: bin_tuning                                                  # [same]
+  chromosomes: [chr1, chr9, chr16, chr21]                             # [same]
+  sizes: [60, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 2000]     # [same]
+  base: 10                                                            # [same]
+  tolerance: 0.05                                                     # [same]
+  reference_motifs: null                                              # [same]
+  drift_chromosome: chr21                                             # [same]
+
+# ---- Regions --------------------------------------------------------------------------------------
+regions:
+  bin_size: 25000               # [same]
+  top_n: 50                     # [same]
+  input_peaks_dir: null         # [same]
+
+# ---- Extra figures (step 22; 02 does not run it) --------------------------------------------------
+extra_plots:
+  enabled: true                 # [same]
+  coverage: true                # [same]
+  coverage_norms: [raw, cpm, genome, input]   # [changed] 'virus' norm would be meaningless here; this
+                                              # list is already virus-free, so unchanged in practice
+  coverage_bands: /home/bradlem9/isilon/cGAS/motif_analysis/data/ref/Human-T2T/chm13v2.0_cytobands_allchrs.bed  # [same]
+  coverage_cap: 0.999           # [same]
+  pies: true                    # [same]
+  pie_group_by: [drug, cell_type]   # [changed] from [virus, cell_type, cgas_construct]
+  insert_sizes: true            # [same]
+
+# ---- Peak comparisons between damage samples (COMPARE_PEAKS; not part of crossrun) -----------------
+damage_peaks:
+  min_overlap: 0.2              # a peak counts as found in another group when that group's peaks cover at least this
+                                # share of the peak's own length (also the UpSet rule for merged regions); 0 < x <= 1
+  top_n: auto                   # second peak set: each sample's N strongest peaks (MACS signal); auto = the smallest
+                                # peak count in the comparison, a number = fixed N, 0 = all peaks only
+  min_mapq: 0                   # signal: reads at or above this MAPQ (0 = the BAMs as MACS used them)
+  pseudocount: 0.01             # signal: log2((IP + pc) / (input + pc)), in mean depth per million counted reads

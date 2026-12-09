@@ -1,0 +1,52 @@
+# External tracks for the cGAS DNA-damage comparison. One line per track:
+#   <name> <TAB> <bigWig>[,<bigWig>...]
+# Several bigWigs on one line are added together per tile, which is how the plus- and minus-strand files of one
+# GSE82213 experiment become a single strand-independent signal. Paths are relative to 04's --bigwig-dir.
+#
+# Provenance, from the paper's SI (Hu et al., PNAS 2016, 10.1073/pnas.1614430113) and SI Table S3:
+#   "HL" is GM12878, a lymphoblastoid line -- NOT HeLa. SI Table S3 lists HLCisP, HLOxP, HLunD and HLCisPvitro
+#   as this study's Damage-seq samples, and the SI says the cisplatin and oxaliplatin work was done in GM12878.
+#   "NHF1" is a normal human fibroblast.
+#   Everything is aligned to hg19.
+#
+# What the signal actually is: not read coverage. Damage-seq records the damage position as the 2 nt upstream of
+# the first read start, so each bigWig is a per-nucleotide count of damage (or repair) events, normalised by
+# sequencing depth and written in 25 bp fixed steps. Read over a tile with bigWigAverageOverBed's mean0, that is
+# an events-per-base density, which is what the models want.
+#
+# Alignment, which matters in repeats: Damage-seq used bowtie -m 4, so a read placed at up to 4 loci is KEPT (one
+# reported at random) and only a read with more than 4 is discarded. XR-seq was filtered to uniquely aligned reads
+# with samtools. Per SI Table S3 the unique share of Damage-seq aligned pairs is about 97%, so the multi-mapped
+# fraction is small either way.
+#
+# Dose and timing differ sharply from your samples: 200 uM cisplatin or oxaliplatin for 1.5 h (Damage-seq) or 3 h
+# (XR-seq), against your 30 uM for 18-48 h. These tracks are where an adduct forms acutely, not where one sits
+# after prolonged treatment.
+#
+# --- the cisplatin arm: these are the comparison the design is for -------------------------------------------------
+# rep_oxaliplatin_xr is the ONLY repair track deposited as a bigWig: SI Table S4 lists cisplatin XR-seq samples
+# (GMCisP_XR3h_Rep1/2) but no cisplatin XR bigWig was deposited, and this one is Rep2 alone, not a merge.
+dmg_cisplatin	GSE82213_HLCisP_merged_4nt_sorted_PLUSNORM_fixedStep_25.bw,GSE82213_HLCisP_merged_4nt_sorted_MINUSNORM_fixedStep_25.bw
+dmg_oxaliplatin	GSE82213_HLOxP_merged_sorted_PLUSNORM_fixedStep_25.bw,GSE82213_HLOxP_merged_sorted_MINUSNORM_fixedStep_25.bw
+rep_oxaliplatin_xr	GSE82213_OXP_XR_Rep2_PLUS_UNIQUE_NORM_fixedStep_25.bw,GSE82213_OXP_XR_Rep2_MINUS_UNIQUE_NORM_fixedStep_25.bw
+#
+# --- controls that say whether a hit means anything ----------------------------------------------------------------
+# *_vitro is naked DNA treated in a tube (20 uM cisplatin, 15 min, on DNA from untreated GM12878): it carries the
+# sequence preference of the chemistry with no chromatin, so an effect that is just as large here is sequence
+# composition, not damage in cells. That preference is strong -- SI Table S1 puts ~64% of cisplatin damage
+# positions at GG -- so this control is doing real work, not ceremony.
+# undamaged is the untreated library: an effect here is the assay's own background.
+dmg_cisplatin_vitro	GSE82213_HLCisPvitro_merged_sorted_PLUSNORM_fixedStep_25.bw,GSE82213_HLCisPvitro_merged_sorted_MINUSNORM_fixedStep_25.bw
+undamaged	GSE82213_HLunD_merged_sorted_PLUSNORM_fixedStep_25.bw,GSE82213_HLunD_merged_sorted_MINUSNORM_fixedStep_25.bw
+#
+# --- UV lesions: a different chemistry, so a specificity check, not a drug match -----------------------------------
+# A cGAS effect that is the same size on UV photoproducts as on cisplatin adducts is not about cisplatin.
+# These six are NOT samples of this study: SI Table S3 does not list them and the GEO series holds no UV samples.
+# They are the lab's earlier UV tracks, deposited alongside for comparison, so which cell line the HL* UV files
+# came from is not established by this paper -- see UNVERIFIED in README.md.
+dmg_cpd	GSE82213_HLCPD_merged_4nt_sorted_PLUS_NORM_fixedStep_25.bw,GSE82213_HLCPD_merged_4nt_sorted_MINUS_NORM_fixedStep_25.bw
+dmg_cpd_vitro	GSE82213_HLCPDvitro_merged_sorted_PLUS_NORM_fixedStep_25.bw,GSE82213_HLCPDvitro_merged_sorted_MINUS_NORM_fixedStep_25.bw
+dmg_64pp	GSE82213_HL64_merged_4nt_sorted_PLUS_NORM_fixedStep_25.bw,GSE82213_HL64_merged_4nt_sorted_MINUS_NORM_fixedStep_25.bw
+dmg_64pp_vitro	GSE82213_HL64vitro_merged_sorted_PLUS_NORM_fixedStep_25.bw,GSE82213_HL64vitro_merged_sorted_MINUS_NORM_fixedStep_25.bw
+dmg_cpd_nhf1	GSE82213_NHF1CPD_merged_4nt_sorted_PLUS_NORM_fixedStep_25.bw,GSE82213_NHF1CPD_merged_4nt_sorted_MINUS_NORM_fixedStep_25.bw
+dmg_64pp_nhf1	GSE82213_NHF164_merged_4nt_sorted_PLUS_NORM_fixedStep_25.bw,GSE82213_NHF164_merged_4nt_sorted_MINUS_NORM_fixedStep_25.bw

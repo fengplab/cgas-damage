@@ -1,0 +1,3 @@
+name	image	recipe_sha256	built_utc	wave_cli
+cgas-damage-r	oras://docker.io/bradlem9/cgas-damage-r:stubtest	0000000000000000000000000000000000000000000000000000000000000000	2026-01-01T00:00:00Z	stub
+cgas-damage-motifs	oras://docker.io/bradlem9/cgas-damage-motifs:stubtest	0000000000000000000000000000000000000000000000000000000000000000	2026-01-01T00:00:00Z	stub

@@ -210,8 +210,11 @@ def main():
     cols = list(rows[0].keys())
     if len(cols) == 1:
         die("manifest has a single column; it must be TAB-separated (was it saved as CSV or with spaces?)")
+    # A sample sheet with explicit file paths (setup/make_samplesheet.sh; what the Nextflow pipeline passes to every
+    # task) needs no results_dir: its bam_file / control_bam / peaks_file columns are used as given.
+    explicit_cols = {"bam_file", "peaks_file"} <= set(cols)
     for c in REQUIRED_COLS:
-        if c not in cols:
+        if c not in cols and not (c == "results_dir" and explicit_cols):
             die(f"manifest lacks required column '{c}'")
     ids = [r["sample_id"] for r in rows]
     dups = {i for i in ids if ids.count(i) > 1}
@@ -238,7 +241,31 @@ def main():
     diag = []
     for r in rows:
         s = r["sample_id"]
-        res = r["results_dir"].rstrip("/")
+        if explicit_cols and r.get("bam_file") and r.get("peaks_file"):
+            # explicit paths: relative ones are relative to the manifest, like results_dir
+            def here(v):
+                return "" if not v else (v if os.path.isabs(v) else os.path.normpath(os.path.join(manifest_dir, v)))
+            pk = here(r["peaks_file"])
+            ext = "broadPeak" if pk.endswith("broadPeak") else "narrowPeak"
+            paths = {
+                "pipeline_id": r.get("pipeline_id") or s,
+                "peaks_file": pk,
+                "bam_file": here(r["bam_file"]),
+                "control_bam": here(r.get("control_bam", "")),
+                "xstreme_dir": here(r.get("xstreme_dir", "")),
+                "peak_format": ext,
+            }
+            for k in ("peaks_file", "bam_file"):
+                if not os.path.exists(paths[k]):
+                    missing.append((s, k, "required", f"explicit path not found: {paths[k]}"))
+            if (r.get("control_id") or "").strip() and not paths["control_bam"]:
+                missing.append((s, "control_bam", "optional", f"control_id {r['control_id']} but no control_bam"))
+            elif paths["control_bam"] and not os.path.exists(paths["control_bam"]):
+                missing.append((s, "control_bam", "required", f"explicit path not found: {paths['control_bam']}"))
+            diag.append((s, "", "", "explicit paths"))
+            resolved.append({**r, **paths})
+            continue
+        res = r.get("results_dir", "").rstrip("/")
         if res and not os.path.isabs(res):
             res = os.path.normpath(os.path.join(manifest_dir, res))  # relative to the manifest, not the cwd
         if not os.path.isdir(res):
@@ -599,10 +626,6 @@ def main():
             fh.write(f"export {k}={shlex.quote(str(v))}\n")
 
     n_ok = sum(1 for r in resolved if r["peaks_file"])
-    if env["BINS_SIZE_FIXED"] == "1" and env["MODELS_ENABLED"] == "1":
-        print(f"[setup] bins.size = {env['BINS_SIZE']} bp is set: bin tuning is treated as decided; step 18 submits "
-              f"the Level 1 array job and waits for it (level1_mode: slurm), then the run continues to steps 19-22",
-              file=sys.stderr)
     print(f"[setup] {len(resolved)} samples in manifest, {n_ok} with peaks; outputs in {outdir}")
 
 

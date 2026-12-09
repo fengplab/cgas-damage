@@ -1,0 +1,19 @@
+# Cluster paths for this project. Pass with: nextflow run main.nf -profile slurm -params-file conf/params_cluster.yaml
+# (run_slurm.sh does). Every path is as the cluster sees it.
+#
+# project_dir: BeeGFS. Launch dir; work_<run>/ and .singularity/ live here. Not read by the pipeline; recorded here.
+# publish_dir: NFS (Isilon), no file locking. Final outputs only, published with mode 'copy'.
+#              FILL IN: the laptop sees /home/bradlem9/isilon/<x> as /Volumes/fengplab/<x>.
+project_dir: /home/bradlem9/bradlem9/dna_repair               # [CHECK] from config_damage.yaml's outdir/manifest location
+publish_dir: /FILL/IN/home/bradlem9/isilon/cGAS/dna_damage_repair/pipeline_out
+
+config: conf/config_damage.yaml
+# setup/make_samplesheet.sh output (explicit BAM / input BAM / peak paths)
+samplesheet: /FILL/IN/samplesheet_damage.tsv
+
+# made once by the setup steps (already run on the cluster: point at the existing files)
+bigwig_dir: /FILL/IN/external/bigwig                              # setup/fetch_external.sh --outdir <x> -> <x>/bigwig
+lift_confident_src: /FILL/IN/lift/confident_src.bed               # setup/liftover_confident.sh --outdir <x>
+lift_confident_t2t: /FILL/IN/lift/confident_t2t.bed
+# comma-separated; leave out (null) for none. Tiles touching them are dropped from the external-track comparison.
+external_blacklists: null
