@@ -44,9 +44,19 @@ def refSet(cfg, List keys) {
     return [args.join(' '), files]
 }
 
-// step 16's library name: BAM file name without .bam and nf-core's .mLb.clN[.sorted] suffix
-def libName(String path) {
-    return file(path).name.replaceFirst(/\.bam$/, '').replaceFirst(/\.mLb\.clN(\.sorted)?$/, '')
+// record library n -> BAM path p; a name may stand for only one file, and a file may carry only one name
+def addLibrary(Map libs, Map lib_of_path, String n, String p) {
+    if (!(n ==~ /[A-Za-z0-9._-]+/)) {
+        error "Library name '${n}' may contain only letters, digits, _ . -"
+    }
+    if (libs.containsKey(n) && libs[n] != p) {
+        error "Library ${n} names two different BAMs: ${libs[n]} and ${p}"
+    }
+    if (lib_of_path.containsKey(p) && lib_of_path[p] != n) {
+        error "${p} has two library names: ${lib_of_path[p]} and ${n}"
+    }
+    libs[n] = p
+    lib_of_path[p] = n
 }
 
 workflow {
@@ -112,40 +122,45 @@ workflow {
     if (dup_ids) {
         error "Duplicate sample_id in ${params.samplesheet}: ${dup_ids}"
     }
+    // Libraries: one per BAM file, named by the sample sheet (bam_library / control_library, written by
+    // setup/make_samplesheet.sh). nf-core writes a separate input BAM under the same file name in every run folder;
+    // those are different libraries, so a name must never stand for two files, nor a file carry two names.
+    if (!rows[0].containsKey('bam_library') || !rows[0].containsKey('control_library')) {
+        error "${params.samplesheet} has no bam_library / control_library columns: rebuild it with setup/make_samplesheet.sh"
+    }
     def peak_files = []
-    def bam_paths = []
+    def libs = [:]
+    def lib_of_path = [:]
     rows.each { r ->
-        ['sample_id', 'bam_file', 'peaks_file'].each { c ->
+        ['sample_id', 'bam_file', 'peaks_file', 'bam_library'].each { c ->
             if (!r[c]) {
                 error "Sample sheet row missing '${c}': ${r}"
             }
         }
+        if (r.control_bam && !r.control_library) {
+            error "Sample ${r.sample_id} has a control_bam but no control_library"
+        }
         peak_files << file(r.peaks_file, checkIfExists: true)
-        bam_paths << r.bam_file
+        addLibrary(libs, lib_of_path, r.bam_library, r.bam_file)
         if (r.control_bam) {
-            bam_paths << r.control_bam
+            addLibrary(libs, lib_of_path, r.control_library, r.control_bam)
         }
     }
-    // one library per name: the same input BAM often sits in several nf-core run folders under one file name.
-    // Copies with the same name must be the same size, else they are different libraries and the sheet is wrong.
-    def libs = [:]
-    bam_paths.unique().each { p ->
-        def n = libName(p)
+    // every BAM and its index must exist, and an index older than its BAM may point to the wrong place
+    def lib_list = libs.collect { n, p ->
         def f = file(p, checkIfExists: true)
-        file("${p}.bai", checkIfExists: true)
-        if (libs.containsKey(n)) {
-            if (libs[n].size() != f.size()) {
-                error "Two different BAMs share the library name ${n}: ${libs[n]} and ${f}"
-            }
-            log.warn "Library ${n}: ${f} is a copy of ${libs[n]} (same name and size); the first is used"
+        def bai = file("${p}.bai", checkIfExists: true)
+        if (bai.lastModified() < f.lastModified()) {
+            error "The index of ${p} is older than the BAM (re-index it: samtools index ${p})"
         }
-        else {
-            libs[n] = f
-        }
+        [n, f, bai]
     }
-    log.info "${rows.size()} IP samples, ${libs.size()} distinct libraries (IP + input)"
-    def lib_list = libs.collect { n, f -> [n, f, file("${f}.bai")] }
-    def bam_files = lib_list.collect { l -> [l[1], l[2]] }.flatten()
+    def n_inputs = rows.findAll { r -> r.control_library }.collect { r -> r.control_library }.unique().size()
+    log.info "${rows.size()} IP samples, ${libs.size()} libraries (${n_inputs} inputs)"
+    // the BAMs every library-reading task stages: names, BAMs and indexes in one order
+    def bam_names = lib_list.collect { l -> l[0] }
+    def bam_bams = lib_list.collect { l -> l[1] }
+    def bam_bais = lib_list.collect { l -> l[2] }
 
     ch_config = channel.value(cfg_file)
     ch_samplesheet = channel.value(file(params.samplesheet))
@@ -201,7 +216,8 @@ workflow {
     // ---- optional motif steps
     if (params.run_motifs) {
         ch_refs_motif = channel.value(refSet(cfg, base_keys + ['known_motif_dbs', 'tf_class_table', 'repeat_consensus_fasta']))
-        MOTIF_DISCOVERY(ch_config, ch_samplesheet, ch_refs_motif, ch_annot, ch_peaks, channel.value(bam_files))
+        MOTIF_DISCOVERY(ch_config, ch_samplesheet, ch_refs_motif, ch_annot, ch_peaks,
+                        channel.value([bam_names, bam_bams, bam_bais]))
         MOTIF_SCAN(ch_config, ch_samplesheet, ch_refs_motif, ch_annot, ch_peaks, MOTIF_DISCOVERY.out.seqs,
                    MOTIF_DISCOVERY.out.motifs)
         ch_scan = MOTIF_SCAN.out.scan
@@ -215,7 +231,8 @@ workflow {
     if (!params.skip_peaks) {
         def cmp = params.comparisons ? file(params.comparisons, checkIfExists: true) : []
         COMPARE_PEAKS(ch_config, ch_samplesheet, ch_refs, ch_annot, ch_peaks,
-                      channel.value(params.peaks_signal ? bam_files : []), ch_scan, channel.value(cmp))
+                      channel.value(params.peaks_signal ? [bam_names, bam_bams, bam_bais] : [[], [], []]), ch_scan,
+                      channel.value(cmp))
         ch_versions = ch_versions.mix(COMPARE_PEAKS.out.versions)
     }
 

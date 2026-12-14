@@ -17,7 +17,9 @@ process MOTIF_DISCOVERY {
     tuple val(ref_args), path(ref_files, stageAs: 'refs/*')
     path annot, stageAs: 'in/annot'
     path peaks, stageAs: 'in/peaks'
-    path bams, stageAs: 'bams/*'
+    // every library's BAM and index, in one order; numbered folders because different libraries can share a file
+    // name (bin/stage_bams.py links them as bams/<library>.bam)
+    tuple val(bam_names), path(bam_bams, stageAs: 'bam_in/?/*'), path(bam_bais, stageAs: 'bai_in/?/*')
 
     output:
     path 'work/seqs', emit: seqs
@@ -29,7 +31,8 @@ process MOTIF_DISCOVERY {
     script:
     """
     BIN="\$(dirname "\$(command -v task_config.py)")"
-    task_config.py --config '${config}' --samplesheet '${samplesheet}' ${ref_args} --staged bams \\
+    stage_bams.py --out bams --names ${bam_names.join(' ')} --bams ${bam_bams} --bais ${bam_bais}
+    task_config.py --config '${config}' --samplesheet '${samplesheet}' ${ref_args} --staged-libs bams \\
         --set threads=${task.cpus} --out-config task_config.yaml --out-samplesheet task_samples.tsv
     00_setup.py task_config.yaml
     stage_work.sh --link in/annot work/annot
