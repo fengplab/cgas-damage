@@ -119,7 +119,8 @@ def make_bins(tmp_path, libs):
 def test_assemble_bins_links_and_writes_libraries(tmp_path):
     a = make_bins(tmp_path, ["S1", "IN"])
     ss = tmp_path / "s.tsv"
-    ss.write_text("sample_id\tbam_file\tcontrol_bam\nS1\t/x/S1.mLb.clN.sorted.bam\t/y/IN.mLb.clN.sorted.bam\n")
+    ss.write_text("sample_id\tbam_file\tcontrol_bam\tbam_library\tcontrol_library\n"
+                  "S1\t/x/S1.mLb.clN.sorted.bam\t/y/IN.mLb.clN.sorted.bam\tS1\tIN\n")
     out = tmp_path / "w200"
     r = run([sys.executable, os.path.join(REPO, "bin", "assemble_bins.py"), "--annot", str(a), "--lib",
              str(tmp_path / "libs" / "S1"), str(tmp_path / "libs" / "IN"), "--samplesheet", str(ss), "--out", str(out)])
@@ -132,7 +133,7 @@ def test_assemble_bins_links_and_writes_libraries(tmp_path):
 def test_assemble_bins_refuses_a_missing_library(tmp_path):
     a = make_bins(tmp_path, ["S1"])
     ss = tmp_path / "s.tsv"
-    ss.write_text("sample_id\tbam_file\tcontrol_bam\nS1\t/x/S1.bam\t/y/IN.bam\n")
+    ss.write_text("sample_id\tbam_file\tcontrol_bam\tbam_library\tcontrol_library\nS1\t/x/S1.bam\t/y/IN.bam\tS1\tIN\n")
     r = run([sys.executable, os.path.join(REPO, "bin", "assemble_bins.py"), "--annot", str(a), "--lib",
              str(tmp_path / "libs" / "S1"), "--samplesheet", str(ss), "--out", str(tmp_path / "w200")])
     assert r.returncode != 0 and "no bin signal for: S1 control IN" in r.stderr
@@ -157,3 +158,113 @@ def test_stage_work_link_copies_appended_files(tmp_path):
 def test_nextflow_lint():
     r = run(["nextflow", "lint", "main.nf", "modules", "nextflow.config"], cwd=REPO)
     assert r.returncode == 0 and "had no errors" in r.stdout, r.stdout + r.stderr
+
+
+def test_assemble_bins_refuses_a_sheet_without_library_columns(tmp_path):
+    a = make_bins(tmp_path, ["S1", "IN"])
+    ss = tmp_path / "s.tsv"
+    ss.write_text("sample_id\tbam_file\tcontrol_bam\nS1\t/x/S1.bam\t/y/IN.bam\n")
+    r = run([sys.executable, os.path.join(REPO, "bin", "assemble_bins.py"), "--annot", str(a), "--lib",
+             str(tmp_path / "libs" / "S1"), str(tmp_path / "libs" / "IN"), "--samplesheet", str(ss), "--out", str(tmp_path / "w")])
+    assert r.returncode != 0 and "no bam_library column" in r.stderr
+
+
+# ---------------------------------------------------------------- library names (setup/resolve_samplesheet.py)
+sys.path.insert(0, os.path.join(REPO, "setup"))
+import resolve_samplesheet as rs  # noqa: E402
+
+
+def test_library_names_keep_unique_names_and_split_shared_ones():
+    R = "/n/results"
+    ip = f"{R}/MDA_Cis_IP/bowtie2/merged_library/MDA_Cis_18h_IP_REP1.mLb.clN.sorted.bam"
+    cis = f"{R}/MDA_Cis_IP/bowtie2/merged_library/MDAinput_REP1.mLb.clN.sorted.bam"
+    tax = f"{R}/MDA_Tax_IP/bowtie2/merged_library/MDAinput_REP1.mLb.clN.sorted.bam"
+    u937 = f"{R}/U937_Dox_IP/bowtie2/merged_library/U937input_REP1.mLb.clN.sorted.bam"
+    names, groups = rs.library_names([ip, cis, tax, u937, cis])
+    assert names == {ip: "MDA_Cis_18h_IP_REP1", cis: "MDAinput_REP1__MDA_Cis_IP", tax: "MDAinput_REP1__MDA_Tax_IP",
+                     u937: "U937input_REP1"}
+    assert groups == {"MDAinput_REP1": sorted([cis, tax])}
+
+
+def resolver_case(tmp_path, stale):
+    """Two run folders, each with an IP and a different input BAM of one file name; explicit-path sheet."""
+    fa = tmp_path / "g.fna"
+    fa.write_text(">c1\n" + "ACGT" * 50 + "\n")
+    (tmp_path / "g.fna.fai").write_text("c1\t200\t4\t200\t201\n")
+    (tmp_path / "g.sizes").write_text("c1\t200\n")
+    rows = []
+    for rn in ("runX", "runY"):
+        d = tmp_path / "results" / rn
+        d.mkdir(parents=True)
+        for f, body in ((f"{rn}_IP.mLb.clN.sorted.bam", rn), ("IN.mLb.clN.sorted.bam", rn * 2)):
+            (d / f).write_text(body)
+            (d / (f + ".bai")).write_text("i")
+        (d / f"{rn}_peaks.narrowPeak").write_text("c1\t10\t50\tp\t1\t.\t1\t1\t1\t20\n")
+        rows.append([f"{rn}_IP", "r1", "", "IN", "X", str(d / f"{rn}_IP.mLb.clN.sorted.bam"),
+                     str(d / "IN.mLb.clN.sorted.bam"), str(d / f"{rn}_peaks.narrowPeak")])
+    if stale:   # runY's input was rewritten after it was indexed
+        bam = tmp_path / "results" / "runY" / "IN.mLb.clN.sorted.bam"
+        t = os.path.getmtime(bam)
+        os.utime(str(bam) + ".bai", (t - 3600, t - 3600))
+    man = tmp_path / "manifest.tsv"
+    with open(man, "w") as fh:
+        fh.write("sample_id\trun_id\tresults_dir\tcontrol_id\tcell_type\tbam_file\tcontrol_bam\tpeaks_file\n")
+        for r in rows:
+            fh.write("\t".join(r) + "\n")
+    cfg = tmp_path / "cfg.yaml"
+    yaml.safe_dump({"genome_build": "SYN", "genome_fasta": str(fa), "chrom_sizes": str(tmp_path / "g.sizes"),
+                    "outdir": str(tmp_path / "o"), "categorical_covariates": ["cell_type"]}, open(cfg, "w"))
+    return run([sys.executable, os.path.join(REPO, "setup", "resolve_samplesheet.py"), "--config", str(cfg),
+                "--manifest", str(man), "--out", str(tmp_path / "ss.tsv")])
+
+
+def test_resolver_gives_each_ip_its_own_runs_input(tmp_path):
+    r = resolver_case(tmp_path, stale=False)
+    assert r.returncode == 0, r.stdout + r.stderr
+    ss = {x["sample_id"]: x for x in csv.DictReader(open(tmp_path / "ss.tsv"), delimiter="\t")}
+    assert ss["runX_IP"]["control_library"] == "IN__runX" and ss["runY_IP"]["control_library"] == "IN__runY"
+    assert ss["runX_IP"]["bam_library"] == "runX_IP"
+    assert "2 different BAMs are named IN" in r.stdout and "2 input libraries" in r.stdout
+
+
+def test_resolver_refuses_an_index_older_than_its_bam(tmp_path):
+    r = resolver_case(tmp_path, stale=True)
+    assert r.returncode != 0 and "index is older than the BAM" in r.stderr
+    assert not (tmp_path / "ss.tsv").exists()
+
+
+# ---------------------------------------------------------------- stage_bams / task_config --staged-libs
+def test_stage_bams_links_by_library_and_checks_pairing(tmp_path):
+    os.chdir(tmp_path)
+    for i in (1, 2):
+        os.makedirs(f"bam_in/{i}"); os.makedirs(f"bai_in/{i}")
+        open(f"bam_in/{i}/IN.bam", "w").write(str(i)); open(f"bai_in/{i}/IN.bam.bai", "w").write("i")
+    r = run([sys.executable, os.path.join(REPO, "bin", "stage_bams.py"), "--out", "bams", "--names", "IN__a", "IN__b",
+             "--bams", "bam_in/1/IN.bam", "bam_in/2/IN.bam", "--bais", "bai_in/1/IN.bam.bai", "bai_in/2/IN.bam.bai"])
+    assert r.returncode == 0, r.stderr
+    assert open("bams/IN__a.bam").read() == "1" and open("bams/IN__b.bam").read() == "2"
+    assert os.path.exists("bams/IN__b.bam.bai")
+    r = run([sys.executable, os.path.join(REPO, "bin", "stage_bams.py"), "--out", "b2", "--names", "A",
+             "--bams", "bam_in/1/IN.bam", "--bais", "bai_in/1/OTHER.bam.bai"])
+    assert r.returncode != 0 and "not the index of" in r.stderr
+
+
+def test_task_config_staged_libs_matches_by_library_not_file_name(tmp_path):
+    os.chdir(tmp_path)
+    os.makedirs("bams")
+    for n in ("S1", "S2", "IN__a", "IN__b"):
+        open(f"bams/{n}.bam", "w").write(n)
+    yaml.safe_dump({}, open("cfg.yaml", "w"))
+    with open("ss.tsv", "w") as fh:
+        fh.write("sample_id\tbam_file\tcontrol_bam\tpeaks_file\tbam_library\tcontrol_library\n")
+        fh.write("S1\t/r/a/S1.bam\t/r/a/IN.bam\tp1\tS1\tIN__a\n")
+        fh.write("S2\t/r/b/S2.bam\t/r/b/IN.bam\tp2\tS2\tIN__b\n")
+    base = [sys.executable, os.path.join(REPO, "bin", "task_config.py"), "--config", "cfg.yaml", "--samplesheet", "ss.tsv",
+            "--staged-libs", "bams", "--out-config", "t.yaml", "--out-samplesheet", "t.tsv"]
+    r = run(base)
+    assert r.returncode == 0, r.stderr
+    rows = {x["sample_id"]: x for x in csv.DictReader(open("t.tsv"), delimiter="\t")}
+    assert rows["S1"]["control_bam"].endswith("bams/IN__a.bam") and rows["S2"]["control_bam"].endswith("bams/IN__b.bam")
+    os.remove("bams/IN__b.bam")
+    r = run(base)
+    assert r.returncode != 0 and "not staged" in r.stderr

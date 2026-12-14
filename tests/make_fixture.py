@@ -8,8 +8,8 @@ Everything is invented; no real data. The fixture imitates the real layout where
     a chrom.sizes in FASTA names, and a mitochondrial contig that host_exclude drops
   - CenSat (BED, T2T-style names) and RepeatMasker (BED6+2) annotation; a tandem-repeat satellite array on chr1
   - paired-end BAMs named like nf-core's (<id>.mLb.clN.sorted.bam + .bai): 8 IPs (2 cell lines x 2 drugs x 2
-    time points) and one input per cell line; the cell line A input sits in two run folders (a copy, as in the
-    real results), which the pipeline must collapse to one library
+    time points) and one input per cell line, except that cell line A's input sits in two run folders as two
+    DIFFERENT BAMs with one file name (as nf-core leaves it): they must stay two libraries, each IP with its own
   - MACS-style narrowPeak files; every peak summit carries a planted motif, so motif discovery has something to find
   - an external "source assembly" (chr1..chr3 + chrUn_test) with plus/minus bigWigs for two tracks: dmg_real, which
     the IP signal is planted to follow (log2 IP/input rises by ~0.5 per SD of the track), and dmg_null, unrelated
@@ -239,10 +239,9 @@ def main():
     expected = {"effect_dmg_real_log2_per_sd": EFFECT, "samples": []}
     for cell, run in (("LineA", "runA"), ("LineB", "runB")):
         write_bam(os.path.join(out, "results", run, f"{cell}_input.mLb.clN.sorted.bam"), input_rate, 60_000)
-    # the same input BAM in a second run folder, as nf-core leaves it when runs share an input
-    for ext in ("", ".bai"):
-        shutil.copy(os.path.join(out, "results", "runA", f"LineA_input.mLb.clN.sorted.bam{ext}"),
-                    os.path.join(out, "results", "runA2", f"LineA_input.mLb.clN.sorted.bam{ext}"))
+    # a second, DIFFERENT input BAM under the same file name in a second run folder, as nf-core leaves it: every run
+    # processes the cell line's input again, and the copies differ. The LineA Taxol IPs are paired with this one.
+    write_bam(os.path.join(out, "results", "runA2", "LineA_input.mLb.clN.sorted.bam"), input_rate, 50_000)
     rows = []
     for i, d in enumerate(design):
         pk = shared + by_drug[d["drug"]] + by_cell[d["cell_type"]]
@@ -275,7 +274,9 @@ def main():
                      "pipeline_id": d["sample_id"]})
         expected["samples"].append(d["sample_id"])
     cols = list(rows[0].keys())
-    with open(os.path.join(out, "samplesheet.tsv"), "w") as fh:
+    # explicit paths; tests/run_pipeline_test.sh turns it into the pipeline's sample sheet with
+    # setup/resolve_samplesheet.py, which adds the library names
+    with open(os.path.join(out, "manifest.tsv"), "w") as fh:
         fh.write("\t".join(cols) + "\n")
         for r in rows:
             fh.write("\t".join(r[c] for c in cols) + "\n")

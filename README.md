@@ -52,7 +52,7 @@ the files Nextflow staged, so the analysis code is the code that produced the ea
 | Parameter | What | Made by |
 | - | - | - |
 | `--config` | crossrun-style settings: genome, annotation, bin and model settings (default `conf/config_damage.yaml`) | you |
-| `--samplesheet` | one row per IP: `sample_id`, covariates, `bam_file`, `control_bam`, `peaks_file` (explicit paths; each BAM needs `<bam>.bai`) | `setup/make_samplesheet.sh` |
+| `--samplesheet` | one row per IP: `sample_id`, covariates, `bam_file`, `control_bam`, `peaks_file` (explicit paths; each BAM needs a `<bam>.bai` no older than the BAM), and `bam_library` / `control_library` (see below) | `setup/make_samplesheet.sh` |
 | `--bigwig_dir`, `--tracks` | the GSE82213 bigWigs and the track list (default `conf/tracks_damage.tsv`) | `setup/fetch_external.sh` |
 | `--lift_confident_src`, `--lift_confident_t2t` | the confident per-tile hg19 → T2T map | `setup/liftover_confident.sh` |
 | `--external_blacklists` | comma-separated T2T BEDs; a confident tile touching any blacklisted base is dropped, so bins left with no tile become NA (decision of 2026-12-09) | `setup/make_blacklist_*.sh` |
@@ -61,6 +61,14 @@ the files Nextflow staged, so the analysis code is the code that produced the ea
 | `--run_motifs`, `--skip_external`, `--skip_peaks`, `--peaks_signal`, `--comparisons` | switches | |
 
 Cluster paths go in `conf/params_cluster.yaml`; nothing is hardcoded in the code.
+
+**Libraries.** A library is one BAM file. nf-core writes each cell line's input BAM again, under the same file name,
+in every run folder (one run per cell line × drug), and those copies differ: each run processed the input on its
+own. They are therefore separate libraries, and every IP is compared with the input from its own run, the one MACS
+called its peaks against. `setup/make_samplesheet.sh` names them: the file name without `.bam` and
+`.mLb.clN.sorted`, with the run folder appended when several files share a name
+(`MDAMB231FlagcGASinput_NA_NAh_Input_REP1__MDAMB231FlagcGAS_Cisplatin30uM_IP`), and lists each such group in its log.
+The pipeline uses only these names; a sheet without them is refused.
 
 ## One-off setup steps (already run for this project)
 
