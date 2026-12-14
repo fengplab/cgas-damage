@@ -7,6 +7,7 @@ Exits non-zero with every failed check listed.
 """
 import argparse
 import csv
+import glob
 import gzip
 import os
 import statistics
@@ -32,9 +33,34 @@ def main():
     ap.add_argument("--publish", required=True)
     ap.add_argument("--fixture", required=True)
     ap.add_argument("--motifs", default="true")
+    ap.add_argument("--work", help="Nextflow work directory of the run (library checks)")
     a = ap.parse_args()
     P = a.publish
     motifs = a.motifs.lower() == "true"
+
+    # ---- libraries: the two different LineA inputs that share a file name stay two libraries, each IP with its own
+    ss = tsv(os.path.join(a.fixture, "samplesheet.tsv"))
+    want_ctl = {r["sample_id"]: ("LineA_input__runA2" if r["sample_id"].startswith("LineA_Taxol")
+                                 else "LineA_input__runA" if r["sample_id"].startswith("LineA")
+                                 else "LineB_input") for r in ss}
+    got_ctl = {r["sample_id"]: r["control_library"] for r in ss}
+    check(got_ctl == want_ctl, f"sample sheet: each IP paired with its own run's input library ({got_ctl})")
+    check(all(r["bam_library"] == r["sample_id"] for r in ss), "sample sheet: IP library names unchanged")
+    if a.work:
+        libt = glob.glob(os.path.join(a.work, "*", "*", "work", "bins", "w200", "libraries.tsv"))
+        check(len(libt) == 1, f"one assembled bin table in the work directory (found {len(libt)})")
+        if libt:
+            lr = tsv(libt[0])
+            names = {r["name"] for r in lr}
+            check(len(names) == 11, f"COMPARE_EXTERNAL: 11 libraries (8 IPs + 3 inputs), got {len(names)}")
+            pairs = {r["sample_id"]: r["name"] for r in lr if r["library"] == "control"}
+            check(pairs == want_ctl, "COMPARE_EXTERNAL: each sample modelled against its own run's input")
+        cp = [os.path.dirname(f) for f in glob.glob(os.path.join(a.work, "*", "*", ".command.sh"))
+              if "compare_peaks.R" in open(f).read()]
+        if cp:
+            staged = sorted(os.path.basename(f) for f in glob.glob(os.path.join(cp[0], "bams", "*.bam")))
+            check(len(staged) == 11 and "LineA_input__runA2.bam" in staged and "LineA_input__runA.bam" in staged,
+                  f"COMPARE_PEAKS: 11 BAMs staged under library names ({len(staged)})")
 
     # ---- inputs: canonical names, chrM excluded
     sizes = [l.split("\t")[0] for l in open(os.path.join(P, "inputs", "genome.sizes")).read().split("\n") if l]

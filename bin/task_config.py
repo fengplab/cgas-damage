@@ -7,10 +7,14 @@ are not the ones a task should read. This writes a copy of the config in which
   - every file setting is the staged copy given with --ref, and every file setting NOT given is cleared, so no task
     reads a file Nextflow did not stage (and caching sees every input);
   - manifest is a copy of the sample sheet whose bam_file / control_bam / peaks_file point to the staged copies
-    found in the --staged directories (by file name), left as they are otherwise;
+    found in the --staged directories (by file name), left as they are otherwise. With --staged-libs DIR, bam_file
+    and control_bam point to DIR/<bam_library>.bam and DIR/<control_library>.bam instead (bin/stage_bams.py), and
+    every library the sheet names must be there: BAMs are matched by library, never by file name, because
+    different BAMs can share a file name;
   - --set overrides any other value (YAML syntax, dotted keys: bins.size=200).
 
-    task_config.py --config CFG --samplesheet SS [--ref KEY=PATH ...] [--staged DIR ...] [--set KEY=VALUE ...]
+    task_config.py --config CFG --samplesheet SS [--ref KEY=PATH ...] [--staged DIR ...] [--staged-libs DIR]
+                   [--set KEY=VALUE ...]
                    --out-config task_config.yaml --out-samplesheet task_samples.tsv
 
 List settings (chrom_alias, known_motif_dbs) take --ref once per file.
@@ -53,6 +57,7 @@ def main():
     ap.add_argument("--samplesheet", required=True)
     ap.add_argument("--ref", action="append", default=[], metavar="KEY=PATH")
     ap.add_argument("--staged", action="append", default=[], metavar="DIR")
+    ap.add_argument("--staged-libs", metavar="DIR")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     ap.add_argument("--out-config", required=True)
     ap.add_argument("--out-samplesheet", required=True)
@@ -107,8 +112,27 @@ def main():
     if not rows:
         die(f"{a.samplesheet} has no rows")
     n_staged = 0
+    if a.staged_libs:
+        for c in ("bam_library", "control_library"):
+            if c not in cols:
+                die(f"{a.samplesheet} has no {c} column (rebuild it with setup/make_samplesheet.sh)")
+        missing = []
+        for r in rows:
+            for col, lib in (("bam_file", "bam_library"), ("control_bam", "control_library")):
+                if not r.get(lib):
+                    continue
+                f = os.path.join(a.staged_libs, r[lib] + ".bam")
+                if not os.path.exists(f):
+                    missing.append(f)
+                    continue
+                r[col] = os.path.abspath(f)
+                n_staged += 1
+        if missing:
+            die("libraries named in the sample sheet but not staged: " + ", ".join(sorted(set(missing))))
     for r in rows:
         for c in STAGED_COLS:
+            if a.staged_libs and c in ("bam_file", "control_bam"):
+                continue
             v = r.get(c) or ""
             if v and os.path.basename(v.rstrip("/")) in staged:
                 r[c] = staged[os.path.basename(v.rstrip("/"))]

@@ -8,20 +8,15 @@ nothing is copied, nothing upstream is written) and writes libraries.tsv from th
 
     assemble_bins.py --annot DIR --lib DIR [DIR ...] --samplesheet task_samples.tsv --out work/bins/w200
 
-Library names follow step 16: the BAM file name without .bam and without nf-core's .mLb.clN[.sorted] suffix.
-A sample whose IP or input library is missing is an error: silently modelling fewer samples is not allowed.
+Each sample's libraries are the sample sheet's bam_library and control_library (setup/make_samplesheet.sh), the
+names BIN_SIGNAL wrote them under; they are never re-derived from file names, because different BAMs (nf-core's
+per-run copies of an input) can share one. A sample whose IP or input library is missing is an error: silently
+modelling fewer samples is not allowed.
 """
 import argparse
 import csv
 import os
-import re
 import sys
-
-
-def lib_name(path):
-    n = os.path.basename(path)
-    n = re.sub(r"\.bam$", "", n)
-    return re.sub(r"\.mLb\.clN(\.sorted)?$", "", n)
 
 
 def main():
@@ -48,14 +43,17 @@ def main():
         os.symlink(os.path.realpath(d), os.path.join(a.out, n))
 
     with open(a.samplesheet, newline="") as fh:
-        rows = list(csv.DictReader(fh, delimiter="\t"))
+        rd = csv.DictReader(fh, delimiter="\t")
+        rows = list(rd)
+    for c in ("bam_library", "control_library"):
+        if c not in (rd.fieldnames or []):
+            sys.exit(f"[assemble_bins] ERROR: {a.samplesheet} has no {c} column (rebuild the sheet with setup/make_samplesheet.sh)")
     out, missing = [], []
     for r in rows:
-        for col, kind in (("bam_file", "IP"), ("control_bam", "control")):
-            b = r.get(col) or ""
-            if not b:
+        for col, kind in (("bam_library", "IP"), ("control_library", "control")):
+            n = r.get(col) or ""
+            if not n:
                 continue
-            n = lib_name(b)
             if n not in libs:
                 missing.append(f"{r['sample_id']} {kind} {n}")
                 continue
