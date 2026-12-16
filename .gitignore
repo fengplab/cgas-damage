@@ -68,6 +68,8 @@ venv.bak/
 /results_*/
 *.log
 tests/out/
+config/
+samplesheet_*
 
 # Directories created by this pipeline
 # per-run Nextflow work directories (run_slurm.sh -work-dir work_<run>)

@@ -1,1 +1,3 @@
 name	image	recipe_sha256	built_utc	wave_cli
+cgas-damage-r	oras://docker.io/bradlem9/cgas-damage-r:41558cb0e520fa71	b9b437076c4e0191ae53b15fc86c7a677333a0a22c869ccd9736d1c7429afbcb	2026-12-09T19:00:18Z	1.10.0_a7f487c
+cgas-damage-motifs	oras://docker.io/bradlem9/cgas-damage-motifs:e565346babf1bddb	dc498daeafd41900d474337aa781a9d11b29d4d1996c2b5601d0fafe25f11b4c	2026-12-09T19:04:03Z	1.10.0_a7f487c
